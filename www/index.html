@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="ht">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>UNIVERS</title>
+<link rel="icon" type="image/png" href="logo.png">
+<link rel="apple-touch-icon" href="logo.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<!-- AUTH -->
+<section id="screen-auth" class="screen">
+  <div class="auth-box">
+    <img class="logo" src="logo.png" alt="Logo UNIVERS">
+    <h1 class="brand">UNIVERS</h1>
+    <p class="tagline">Poste videyo, foto, tèks. Fè live. Swiv moun ou renmen yo.</p>
+    <div id="auth-form">
+      <label id="auth-name-wrap" class="hidden">Non ou<input id="auth-name" autocomplete="name" placeholder="Egzanp : Marie Jean"></label>
+      <label>Nimewo telefòn<input id="auth-phone" inputmode="tel" autocomplete="tel" placeholder="+509 ..."></label>
+      <label>Email<input id="auth-email" inputmode="email" autocomplete="email" placeholder="ou@egzanp.com"></label>
+      <button id="auth-submit" class="btn primary big">Konekte</button>
+      <button id="auth-toggle" class="btn ghost">Mwen poko gen kont — Kreye kont</button>
+    </div>
+    <div id="auth-code" class="hidden">
+      <p>Nou voye yon kòd 6 chif sou email ou. Ekri l la :</p>
+      <input id="auth-code-input" inputmode="numeric" maxlength="6" placeholder="------" class="code-input">
+      <button id="auth-verify" class="btn primary big">Verifye epi antre</button>
+      <button id="auth-resend" class="btn ghost">Voye kòd la ankò</button>
+      <button id="auth-back" class="btn ghost">Retounen</button>
+    </div>
+    <p class="version">UNIVERS v1.0.0</p>
+  </div>
+</section>
+
+<!-- APP -->
+<section id="screen-app" class="screen hidden">
+  <header id="topbar">
+    <button id="btn-live-top" class="live-top" aria-label="Live"><svg viewBox="0 0 24 24"><path d="M7 4l2-2M17 4l-2-2M4 7h16v11H4z"/><text x="12" y="15.5" text-anchor="middle">LIVE</text></svg><span id="live-banner" class="hidden"></span></button>
+    <nav id="feed-tabs" aria-label="Feed">
+      <button data-feed-tab="drama">drama</button>
+      <button data-feed-tab="communaute">Communauté</button>
+      <button data-feed-tab="suivis">Suivis</button>
+      <button data-feed-tab="pour-toi" class="active">Pour toi</button>
+    </nav>
+    <button id="btn-search" class="icon-btn search-btn" aria-label="Recherche"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg></button>
+    <button id="btn-settings" class="icon-btn hidden" aria-label="Paramèt">⚙️</button>
+  </header>
+
+  <!-- FEED vètikal : pase dwèt monte/desann -->
+  <main id="feed" aria-label="Feed"></main>
+  <div id="feed-empty" class="hidden center-msg">
+    <p>🌌 Poko gen pòs.</p><p>Peze <b>+</b> anba a pou w poste premye videyo, foto oswa tèks ou a !</p>
+  </div>
+
+  <!-- DEKOUVRI -->
+  <main id="discover" class="page hidden">
+    <h2>Amis</h2>
+    <input id="discover-search" placeholder="🔍 Chèche yon moun...">
+    <div id="discover-list"></div>
+  </main>
+
+  <!-- LIVE -->
+  <main id="live-page" class="page hidden">
+    <h2>🔴 Live</h2>
+    <div id="live-list"></div>
+    <div class="card">
+      <h3>Kòmanse live pa w</h3>
+      <input id="live-title" placeholder="Tit live la (opsyonèl)">
+      <div class="row">
+        <button id="live-start-camera" class="btn primary">📷 Live ak kamera</button>
+        <button id="live-start-gallery" class="btn">🎬 Live ak videyo galri</button>
+      </div>
+      <input id="live-gallery-file" type="file" accept="video/*" class="hidden">
+    </div>
+  </main>
+
+  <!-- MESSAGES -->
+  <main id="messages" class="page hidden">
+    <h2>Messages</h2>
+    <div class="card center-card"><div class="big-ic">💬</div><p>Mesaj prive yo ap vini byento sou UNIVERS.</p><p class="sub">Antre tann, ou ka swiv moun epi kòmante pòs yo.</p><button class="btn primary" id="messages-amis">Wè Amis</button></div>
+  </main>
+
+  <!-- PWOFIL -->
+  <main id="profile" class="page hidden"></main>
+
+  <nav id="bottomnav">
+    <button data-nav="feed" class="active"><span class="nav-ic"><svg viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v9H14v-6h-4v6H4z"/></svg></span>Accueil</button>
+    <button data-nav="discover"><span class="nav-ic"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.7-3 2.8-4.5 5.5-4.5S13.8 16 14.5 19M16 5.4a3.2 3.2 0 0 1 0 5.8M17.5 14.8c1.7.6 2.7 2 3.1 4.2"/></svg></span>Amis</button>
+    <button data-nav="create" class="create-btn" aria-label="Créer"><span><b>+</b></span></button>
+    <button data-nav="messages"><span class="nav-ic msg-ic"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><circle cx="8.5" cy="10.5" r="1"/><circle cx="12" cy="10.5" r="1"/><circle cx="15.5" cy="10.5" r="1"/></svg><em id="messages-badge" class="hidden">0</em></span>Messages</button>
+    <button data-nav="profile"><span class="nav-ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c1-3.6 3.6-5.4 7-5.4s6 1.8 7 5.4"/></svg></span>Profil</button>
+  </nav>
+</section>
+
+<!-- KREYE PÒS -->
+<div id="create-sheet" class="sheet hidden">
+  <div class="sheet-card">
+    <h3>Kreye yon pòs</h3>
+    <div class="row">
+      <button class="btn" id="create-photo">🖼️ Foto</button>
+      <button class="btn" id="create-video">🎬 Videyo</button>
+      <button class="btn" id="create-text">✍️ Tèks</button>
+    </div>
+    <input id="create-file" type="file" class="hidden">
+    <div id="create-preview"></div>
+    <textarea id="create-caption" rows="3" placeholder="Ekri yon tèks pou pòs la..."></textarea>
+    <button id="create-publish" class="btn primary big">Poste</button>
+    <button id="create-cancel" class="btn ghost">Anile</button>
+  </div>
+</div>
+
+<!-- KÒMANTÈ -->
+<div id="comments-sheet" class="sheet hidden">
+  <div class="sheet-card tall">
+    <h3>Kòmantè yo</h3>
+    <div id="comments-list"></div>
+    <div class="row">
+      <input id="comment-input" placeholder="Ekri yon kòmantè..." enterkeyhint="send">
+      <button id="comment-send" class="btn primary">Voye</button>
+    </div>
+    <button id="comments-close" class="btn ghost">Fèmen</button>
+  </div>
+</div>
+
+<!-- LIVE HOST / VIEWER -->
+<div id="live-screen" class="hidden">
+  <video id="live-video" autoplay playsinline muted></video>
+  <img id="live-frame-img" alt="">
+  <div id="live-hud">
+    <span id="live-badge">🔴 LIVE</span><span id="live-viewers">👁 0</span><span id="live-host-name"></span>
+  </div>
+  <div id="live-comments"></div>
+  <div id="live-controls">
+    <input id="live-comment-input" placeholder="Ekri yon kòmantè..." enterkeyhint="send">
+    <button id="live-comment-send" class="btn primary">Voye</button>
+    <button id="live-leave" class="btn danger">⛔ Kite</button>
+  </div>
+</div>
+
+<!-- PARAMÈT -->
+<div id="settings-sheet" class="sheet hidden">
+  <div class="sheet-card">
+    <h3>⚙️ Paramèt</h3>
+    <p id="settings-me"></p>
+    <button id="settings-update" class="btn">🔄 Verifye aktyalizasyon</button>
+    <label>Adrès sèvè a<input id="settings-server" placeholder="https://..."></label>
+    <button id="settings-save-server" class="btn">Sove sèvè a</button>
+    <button id="settings-logout" class="btn danger">Dekonekte</button>
+    <button id="settings-close" class="btn ghost">Fèmen</button>
+    <p class="version">UNIVERS v1.0.0</p>
+  </div>
+</div>
+
+<div id="toast" class="hidden"></div>
+<script src="app.js"></script>
+</body>
+</html>
