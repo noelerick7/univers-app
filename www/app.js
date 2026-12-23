@@ -1,7 +1,7 @@
-// UNIVERS v1.0.2 — feed vètikal (pase dwèt monte/desann), pòs videyo/foto/tèks,
+// UNIVERS v1.0.3 — feed vètikal (pase dwèt monte/desann), pòs videyo/foto/tèks,
 // like, kòmantè, follow, pwofil, live kamera/galri ak relè imaj+son.
 'use strict';
-const APP_VERSION = '1.0.2';
+const APP_VERSION = '1.0.3';
 const DEFAULT_SERVER_URL = 'https://univers-server.onrender.com';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -91,7 +91,7 @@ async function logout(notify = true, serverToo = true) {
   if (serverToo && token) { try { await api('/logout', { method: 'POST', body: {} }); } catch {} }
   token = null; me = null; store.del('token'); store.del('me'); store.del('token_refreshed_at');
   if (ws) { try { ws.close(); } catch {} ws = null; }
-  navHistory = []; openSheets.slice().forEach(id => setSheet(id, false));
+  navHistory = []; if (typeof closeCreateCamera === 'function') closeCreateCamera(); openSheets.slice().forEach(id => setSheet(id, false));
   $('live-screen').classList.add('hidden'); $('live-screen').classList.remove('minimized');
   $('screen-app').classList.add('hidden'); $('screen-auth').classList.remove('hidden');
   setAuthMode('login'); showAuthForm();
@@ -300,30 +300,30 @@ async function sendComment() {
 $('comment-send').onclick = sendComment;
 $('comment-input').addEventListener('keydown', e => { if (e.key === 'Enter') sendComment(); });
 
-// ---------------- KREYE PÒS ----------------
+// ---------------- KREYE PÒS / KAMERA (bouton + tankou foto a) ----------------
 let createType = 'text', createMedia = null;
-function openCreate() {
-  createType = 'text'; createMedia = null;
-  $('create-preview').innerHTML = ''; $('create-caption').value = '';
+function openCreatePreview(type, media, caption) {
+  createType = type; createMedia = media || null;
+  $('create-preview').innerHTML = !media ? '' : type === 'video'
+    ? `<video src="${media}" controls playsinline></video>` : `<img src="${media}" alt="">`;
+  $('create-caption').value = caption || '';
   setSheet('create-sheet', true);
+  if (type === 'text') setTimeout(() => $('create-caption').focus(), 60);
 }
+function openCreate() { openCreateCamera(); }
 $('create-cancel').onclick = () => setSheet('create-sheet', false);
-$('create-text').onclick = () => { createType = 'text'; createMedia = null; $('create-preview').innerHTML = ''; $('create-caption').focus(); };
+$('create-text').onclick = () => openCreatePreview('text', null, $('create-caption').value);
 $('create-photo').onclick = () => { createType = 'photo'; const f = $('create-file'); f.accept = 'image/*'; f.click(); };
 $('create-video').onclick = () => { createType = 'video'; const f = $('create-file'); f.accept = 'video/*'; f.click(); };
-$('create-file').onchange = () => {
-  const file = $('create-file').files[0]; $('create-file').value = '';
+function readPostFile(file, forcedType) {
   if (!file) return;
   if (file.size > 8 * 1024 * 1024) return toast('Fichye a twò gwo (maksimòm 8 MB). Chwazi yon videyo pi kout.');
+  const type = forcedType || (file.type.startsWith('video') ? 'video' : 'photo');
   const reader = new FileReader();
-  reader.onload = () => {
-    createMedia = reader.result;
-    $('create-preview').innerHTML = createType === 'video'
-      ? `<video src="${createMedia}" controls playsinline muted></video>`
-      : `<img src="${createMedia}" alt="">`;
-  };
+  reader.onload = () => openCreatePreview(type, reader.result, ccCaptionText());
   reader.readAsDataURL(file);
-};
+}
+$('create-file').onchange = () => { const file = $('create-file').files[0]; $('create-file').value = ''; readPostFile(file, createType); };
 $('create-publish').onclick = async () => {
   const text = $('create-caption').value.trim();
   if (createType === 'text' && !text) return toast('Ekri yon tèks anvan ou poste.');
@@ -337,6 +337,278 @@ $('create-publish').onclick = async () => {
   } catch (e) { toast(e.message); }
   $('create-publish').disabled = false; $('create-publish').textContent = 'Poste';
 };
+
+// Ekran kamera plen : X, Ajouter un son, rail dwat, mòd, gwo bouton, LIVE/CAMÉRA/CRÉER.
+// [create-camera-logic-start]
+const CC_EFFECTS = {
+  none: 'none', vivid: 'saturate(1.55) contrast(1.12)',
+  warm: 'sepia(.38) saturate(1.35) hue-rotate(-8deg)', mono: 'grayscale(1) contrast(1.08)'
+};
+function ccDurationSeconds(mode) { return mode === '600' ? 600 : mode === '60' ? 60 : mode === '15' ? 15 : 0; }
+function ccVideoBitrate(mode) {
+  const seconds = Math.max(15, ccDurationSeconds(mode) || 15);
+  // Vize ~7 MB maksimòm pou sèvè a aksepte videyo a, menm pou 10 min.
+  return Math.max(28000, Math.min(2500000, Math.floor(7 * 1024 * 1024 * 8 / seconds) - 48000));
+}
+function ccModeType(mode) { return mode === 'photo' ? 'photo' : mode === 'text' ? 'text' : 'video'; }
+// [create-camera-logic-end]
+let ccStream = null, ccMode = 'photo', ccFacing = 'user', ccFlash = false;
+let ccTimer = 0, ccEffect = 'none', ccQuality = 'HD', ccRecorder = null;
+let ccChunks = [], ccRecordStarted = 0, ccRecordInterval = null, ccDrawRaf = null;
+let ccSoundFile = null, ccSoundUrl = null, ccBusy = false, ccTextBg = 'linear-gradient(160deg,#312e81,#831843 60%,#0c4a6e)';
+function ccCaptionText() {
+  const parts = [$('cc-caption').value.trim()];
+  if (ccSoundFile && ccMode !== 'photo' && ccMode !== 'text') parts.push('♪ ' + ccSoundFile.name.replace(/\.[^.]+$/, ''));
+  return parts.filter(Boolean).join('\n');
+}
+async function openCreateCamera() {
+  pauseAllVideos();
+  setSheet('create-camera', true);
+  setCcMode(ccMode);
+  if (ccMode !== 'text') await startCcPreview();
+}
+function stopCcStream() {
+  if (ccDrawRaf) cancelAnimationFrame(ccDrawRaf); ccDrawRaf = null;
+  if (ccStream) ccStream.getTracks().forEach(t => t.stop());
+  ccStream = null;
+  const v = $('cc-preview'); v.pause(); v.srcObject = null;
+}
+function closeCreateCamera() {
+  if (ccRecorder && ccRecorder.state !== 'inactive') { ccRecorder.onstop = null; try { ccRecorder.stop(); } catch {} }
+  ccRecorder = null; clearInterval(ccRecordInterval);
+  $('cc-shutter').classList.remove('recording');
+  $('cc-record-bar').classList.add('hidden'); $('cc-record-time').classList.add('hidden');
+  stopCcStream(); setSheet('create-camera', false);
+}
+async function startCcPreview() {
+  $('cc-denied').classList.add('hidden');
+  stopCcStream();
+  const dims = ccQuality === '4K' ? { width: { ideal: 2160 }, height: { ideal: 3840 } }
+    : ccQuality === 'FHD' ? { width: { ideal: 1080 }, height: { ideal: 1920 } }
+    : { width: { ideal: 720 }, height: { ideal: 1280 } };
+  try {
+    ccStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: ccFacing, ...dims }, audio: true
+    });
+  } catch (e) {
+    try { // kèk telefòn refize mikwo/dimansyon : eseye kamera sèlman
+      ccStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: ccFacing }, audio: false });
+    } catch { $('cc-denied').classList.remove('hidden'); return false; }
+  }
+  const v = $('cc-preview');
+  v.srcObject = ccStream; v.muted = true;
+  v.classList.toggle('front', ccFacing === 'user');
+  v.style.filter = CC_EFFECTS[ccEffect];
+  await v.play().catch(() => {});
+  const track = ccStream.getVideoTracks()[0];
+  const st = track && track.getSettings ? track.getSettings() : {};
+  $('cc-quality-label').textContent = st.height >= 2000 ? '4K' : st.height >= 1000 ? 'FHD' : 'HD';
+  if (ccFlash) applyCcTorch(true);
+  return true;
+}
+async function applyCcTorch(on) {
+  const track = ccStream && ccStream.getVideoTracks()[0];
+  if (!track || !track.applyConstraints) return false;
+  try { await track.applyConstraints({ advanced: [{ torch: !!on }] }); return true; } catch { return false; }
+}
+function setCcMode(mode) {
+  ccMode = mode;
+  document.querySelectorAll('[data-cc-mode]').forEach(b => b.classList.toggle('active', b.dataset.ccMode === mode));
+  $('cc-text-mode').classList.toggle('hidden', mode !== 'text');
+  $('cc-preview').classList.toggle('hidden', mode === 'text');
+  if (mode === 'text') { stopCcStream(); setTimeout(() => $('cc-text-input').focus(), 60); }
+  else if (!$('create-camera').classList.contains('hidden') && !ccStream) startCcPreview();
+}
+document.querySelectorAll('[data-cc-mode]').forEach(b => b.onclick = () => {
+  if (ccRecorder) return toast('Kanpe anrejistreman an anvan w chanje mòd.');
+  setCcMode(b.dataset.ccMode);
+});
+$('cc-close').onclick = closeCreateCamera;
+$('cc-retry').onclick = startCcPreview;
+$('cc-flip').onclick = async () => { ccFacing = ccFacing === 'user' ? 'environment' : 'user'; await startCcPreview(); };
+$('cc-flash').onclick = async () => {
+  ccFlash = !ccFlash; $('cc-flash').classList.toggle('on', ccFlash);
+  if (ccFlash && !(await applyCcTorch(true))) toast('Flash la ap limen sou foto a (telefòn sa a pa bay torch kamera a).');
+  if (!ccFlash) applyCcTorch(false);
+};
+$('cc-timer').onclick = () => {
+  ccTimer = ccTimer === 0 ? 3 : ccTimer === 3 ? 5 : ccTimer === 5 ? 10 : 0;
+  $('cc-timer-label').textContent = ccTimer ? ccTimer + 's' : '';
+  $('cc-timer').classList.toggle('on', !!ccTimer);
+  toast(ccTimer ? 'Minuteur : ' + ccTimer + ' segonn' : 'Minuteur koupe.');
+};
+$('cc-grid-btn').onclick = () => { $('cc-grid').classList.toggle('hidden'); $('cc-grid-btn').classList.toggle('on'); };
+$('cc-expand').onclick = async () => {
+  const v = $('cc-preview'); v.classList.toggle('contain');
+  try { if (document.fullscreenElement) await document.exitFullscreen(); else await $('create-camera').requestFullscreen(); } catch {}
+};
+$('cc-effects-btn').onclick = () => toast('Chwazi yon efè nan sèk yo anba adwat la.');
+document.querySelectorAll('[data-cc-effect]').forEach(b => b.onclick = () => {
+  ccEffect = b.dataset.ccEffect;
+  document.querySelectorAll('[data-cc-effect]').forEach(x => x.classList.toggle('active', x === b));
+  $('cc-preview').style.filter = CC_EFFECTS[ccEffect];
+});
+$('cc-captions-btn').onclick = () => {
+  $('cc-caption-wrap').classList.toggle('hidden');
+  $('cc-captions-btn').classList.toggle('on');
+  if (!$('cc-caption-wrap').classList.contains('hidden')) $('cc-caption').focus();
+};
+$('cc-add-sound').onclick = () => $('cc-sound-file').click();
+$('cc-sound-file').onchange = () => {
+  const f = $('cc-sound-file').files[0]; $('cc-sound-file').value = '';
+  if (!f) return;
+  if (f.size > 12 * 1024 * 1024) return toast('Son an twò gwo (maksimòm 12 MB).');
+  ccSoundFile = f;
+  if (ccSoundUrl) URL.revokeObjectURL(ccSoundUrl);
+  ccSoundUrl = URL.createObjectURL(f);
+  $('cc-sound-label').textContent = '♪ ' + f.name;
+  toast('Son an ajoute. Li ap melanje nan videyo w anrejistre a.');
+};
+$('cc-gallery').onclick = () => $('cc-gallery-file').click();
+$('cc-denied-gallery').onclick = () => $('cc-gallery-file').click();
+$('cc-gallery-file').onchange = () => {
+  const f = $('cc-gallery-file').files[0]; $('cc-gallery-file').value = '';
+  if (!f) return;
+  const caption = ccCaptionText();
+  closeCreateCamera();
+  readPostFile(f);
+  setTimeout(() => { if (caption && !$('create-caption').value) $('create-caption').value = caption; }, 80);
+};
+$('cc-quality').onclick = async () => {
+  ccQuality = ccQuality === 'HD' ? 'FHD' : ccQuality === 'FHD' ? '4K' : 'HD';
+  $('cc-quality-label').textContent = ccQuality;
+  toast('Kalite kamera : ' + ccQuality + ' (selon kamera telefòn ou a)');
+  if (ccMode !== 'text') await startCcPreview();
+};
+document.querySelectorAll('[data-cc-bg]').forEach(b => b.onclick = () => {
+  ccTextBg = b.dataset.ccBg;
+  document.querySelectorAll('[data-cc-bg]').forEach(x => x.classList.toggle('active', x === b));
+  $('cc-text-mode').style.background = ccTextBg;
+});
+document.querySelectorAll('[data-cc-tab]').forEach(b => b.onclick = async () => {
+  const tab = b.dataset.ccTab;
+  if (tab === 'camera') return setCcMode(ccMode === 'text' ? 'photo' : ccMode);
+  closeCreateCamera();
+  if (tab === 'live') {
+    showPage('live');
+    if (await livePermissionsGranted()) startLive('camera');
+    else { pendingLiveAfterPermission = true; showLivePermissionSheet(false); }
+  } else { // CRÉER : modèl tèks / galri
+    openCreatePreview('text', null, '');
+  }
+});
+async function ccCountdown() {
+  if (!ccTimer) return;
+  const box = $('cc-countdown'); box.classList.remove('hidden');
+  for (let n = ccTimer; n > 0; n--) {
+    box.textContent = n;
+    await new Promise(r => setTimeout(r, 1000));
+    if ($('create-camera').classList.contains('hidden')) break;
+  }
+  box.classList.add('hidden');
+}
+function drawCcFrame(ctx, w, h) {
+  const v = $('cc-preview');
+  if (!v.videoWidth) return false;
+  const scale = Math.max(w / v.videoWidth, h / v.videoHeight);
+  const dw = v.videoWidth * scale, dh = v.videoHeight * scale;
+  ctx.save();
+  ctx.filter = CC_EFFECTS[ccEffect];
+  if (ccFacing === 'user') { ctx.translate(w, 0); ctx.scale(-1, 1); }
+  ctx.drawImage(v, (w - dw) / 2, (h - dh) / 2, dw, dh);
+  ctx.restore();
+  const caption = $('cc-caption').value.trim();
+  if (caption) {
+    ctx.font = '700 ' + Math.round(w * 0.045) + 'px system-ui,sans-serif';
+    ctx.textAlign = 'center';
+    const tw = Math.min(w - 40, ctx.measureText(caption).width + 36);
+    ctx.fillStyle = 'rgba(0,0,0,.55)';
+    ctx.beginPath(); ctx.roundRect((w - tw) / 2, h - 150, tw, 58, 16); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.fillText(caption, w / 2, h - 112, w - 70);
+  }
+  return true;
+}
+async function captureCcPhoto() {
+  if (!ccStream && !(await startCcPreview())) return;
+  if (ccFlash) { $('cc-flash-overlay').style.opacity = '1'; setTimeout(() => $('cc-flash-overlay').style.opacity = '0', 180); }
+  const canvas = document.createElement('canvas'); canvas.width = 1080; canvas.height = 1920;
+  if (!drawCcFrame(canvas.getContext('2d'), 1080, 1920)) return toast('Kamera a poko pare. Reeseye.');
+  const media = canvas.toDataURL('image/jpeg', 0.86);
+  const caption = ccCaptionText();
+  closeCreateCamera();
+  openCreatePreview('photo', media, caption);
+}
+async function startCcRecording() {
+  if (!ccStream && !(await startCcPreview())) return;
+  if (!window.MediaRecorder) return toast('Telefòn sa a pa ka anrejistre videyo nan app la. Chwazi videyo nan galri a.');
+  const canvas = document.createElement('canvas'); canvas.width = 720; canvas.height = 1280;
+  const ctx = canvas.getContext('2d');
+  const draw = () => { if (ccRecorder && ccRecorder.state !== 'inactive') { drawCcFrame(ctx, 720, 1280); ccDrawRaf = requestAnimationFrame(draw); } };
+  const out = canvas.captureStream(30);
+  // Son : mikwo + son ajoute a melanje ansanm si genyen
+  let audioCtx = null, soundEl = null;
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    audioCtx = new AC();
+    const dest = audioCtx.createMediaStreamDestination();
+    if (ccStream.getAudioTracks().length) audioCtx.createMediaStreamSource(ccStream).connect(dest);
+    if (ccSoundUrl) {
+      soundEl = new Audio(ccSoundUrl); soundEl.loop = true;
+      audioCtx.createMediaElementSource(soundEl).connect(dest);
+      soundEl.play().catch(() => {});
+    }
+    dest.stream.getAudioTracks().forEach(t => out.addTrack(t));
+  } catch { ccStream.getAudioTracks().forEach(t => out.addTrack(t)); }
+  const mime = ['video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm']
+    .find(m => MediaRecorder.isTypeSupported(m)) || '';
+  ccChunks = [];
+  ccRecorder = new MediaRecorder(out, { ...(mime ? { mimeType: mime } : {}), videoBitsPerSecond: ccVideoBitrate(ccMode), audioBitsPerSecond: 48000 });
+  ccRecorder._audioCtx = audioCtx; ccRecorder._soundEl = soundEl; ccRecorder._mime = mime || 'video/webm';
+  ccRecorder.ondataavailable = e => { if (e.data && e.data.size) ccChunks.push(e.data); };
+  ccRecorder.onstop = () => {
+    clearInterval(ccRecordInterval);
+    if (ccDrawRaf) cancelAnimationFrame(ccDrawRaf);
+    if (soundEl) soundEl.pause();
+    if (audioCtx) audioCtx.close().catch(() => {});
+    $('cc-shutter').classList.remove('recording');
+    $('cc-record-bar').classList.add('hidden'); $('cc-record-time').classList.add('hidden');
+    const blob = new Blob(ccChunks, { type: ccRecorder._mime });
+    ccRecorder = null;
+    if (blob.size > 8 * 1024 * 1024) return toast('Videyo a twò gwo pou poste (maksimòm 8 MB). Anrejistre pi kout.');
+    const reader = new FileReader();
+    reader.onload = () => { const caption = ccCaptionText(); closeCreateCamera(); openCreatePreview('video', reader.result, caption); };
+    reader.readAsDataURL(blob);
+  };
+  ccRecorder.start(500);
+  draw();
+  ccRecordStarted = Date.now();
+  $('cc-shutter').classList.add('recording');
+  $('cc-record-bar').classList.remove('hidden'); $('cc-record-time').classList.remove('hidden');
+  const max = ccDurationSeconds(ccMode);
+  ccRecordInterval = setInterval(() => {
+    const elapsed = (Date.now() - ccRecordStarted) / 1000;
+    $('cc-record-progress').style.width = Math.min(100, elapsed / max * 100) + '%';
+    $('cc-record-time').textContent = '● ' + String(Math.floor(elapsed / 60)).padStart(2, '0') + ':' + String(Math.floor(elapsed % 60)).padStart(2, '0');
+    if (elapsed >= max) stopCcRecording();
+  }, 200);
+}
+function stopCcRecording() { if (ccRecorder && ccRecorder.state !== 'inactive') ccRecorder.stop(); }
+$('cc-shutter').onclick = async () => {
+  if (ccBusy) return;
+  if (ccRecorder) return stopCcRecording();
+  ccBusy = true;
+  try {
+    await ccCountdown();
+    if ($('create-camera').classList.contains('hidden')) return;
+    if (ccMode === 'photo') await captureCcPhoto();
+    else if (ccMode === 'text') {
+      const text = $('cc-text-input').value.trim();
+      if (!text) return toast('Ekri tèks ou a anvan.');
+      closeCreateCamera(); openCreatePreview('text', null, text);
+    } else await startCcRecording();
+  } finally { ccBusy = false; }
+};
+
 
 // ---------------- DEKOUVRI / PWOFIL ----------------
 async function loadDiscover() {
@@ -758,6 +1030,7 @@ function handleHardwareBack() {
   });
   if (action === 'minimize-live') minimizeLive();
   else if (action === 'restore-live') restoreLive();
+  else if (action === 'close:create-camera') closeCreateCamera();
   else if (action.startsWith('close:')) setSheet(action.slice(6), false);
   else if (action === 'close-edit') editBox.classList.add('hidden');
   else if (action === 'auth-form') showAuthForm();

@@ -30,7 +30,7 @@
       <button id="auth-resend" class="btn ghost">Voye kòd la ankò</button>
       <button id="auth-back" class="btn ghost">Retounen</button>
     </div>
-    <p class="version">UNIVERS v1.0.2</p>
+    <p class="version">UNIVERS v1.0.3</p>
   </div>
 </section>
 
@@ -94,6 +94,71 @@
   </nav>
 </section>
 
+
+<!-- KREYE AK KAMERA : ekran plen tankou foto a (bouton +) -->
+<div id="create-camera" class="hidden" aria-label="Créer avec la caméra">
+  <video id="cc-preview" autoplay playsinline muted></video>
+  <div id="cc-flash-overlay"></div>
+  <div id="cc-grid" class="hidden"><i></i><i></i><i></i><i></i></div>
+  <div id="cc-text-mode" class="hidden">
+    <textarea id="cc-text-input" maxlength="500" placeholder="Ekri tèks ou a..."></textarea>
+    <div id="cc-text-bg-row">
+      <button data-cc-bg="linear-gradient(160deg,#312e81,#831843 60%,#0c4a6e)" class="active" aria-label="Fond 1"></button>
+      <button data-cc-bg="linear-gradient(160deg,#7c2d12,#db2777)" aria-label="Fond 2"></button>
+      <button data-cc-bg="linear-gradient(160deg,#064e3b,#0ea5e9)" aria-label="Fond 3"></button>
+      <button data-cc-bg="linear-gradient(160deg,#111827,#7c3aed)" aria-label="Fond 4"></button>
+    </div>
+  </div>
+  <button id="cc-close" aria-label="Fermer">×</button>
+  <button id="cc-add-sound"><span>♪</span><span id="cc-sound-label">Ajouter un son</span></button>
+  <input id="cc-sound-file" type="file" accept="audio/*" class="hidden">
+  <input id="cc-gallery-file" type="file" accept="image/*,video/*" class="hidden">
+  <div id="cc-rail">
+    <button id="cc-flip" aria-label="Retourner la caméra"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 3v5h-5"/></svg></button>
+    <button id="cc-flash" aria-label="Flash"><svg viewBox="0 0 24 24"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg></button>
+    <hr>
+    <button id="cc-timer" aria-label="Minuteur"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg><em id="cc-timer-label"></em></button>
+    <button id="cc-grid-btn" aria-label="Grille"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/></svg></button>
+    <button id="cc-expand" aria-label="Plein écran"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+    <button id="cc-effects-btn" aria-label="Effets"><svg viewBox="0 0 24 24"><circle cx="12" cy="10" r="6"/><path d="M8.5 10h.1M15.5 10h.1M9 14c1.8 1.4 4.2 1.4 6 0M18 3l.7 1.8L20.5 5.5l-1.8.7L18 8l-.7-1.8L15.5 5.5l1.8-.7z"/></svg><em class="cc-dot"></em></button>
+    <button id="cc-captions-btn" aria-label="Texte sur la vidéo"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M7 12h4M13 12h4M7 16h7"/></svg></button>
+  </div>
+  <div id="cc-caption-wrap" class="hidden"><input id="cc-caption" maxlength="180" placeholder="Ekri tèks sou foto/videyo a..."></div>
+  <div id="cc-countdown" class="hidden"></div>
+  <div id="cc-record-bar" class="hidden"><span id="cc-record-progress"></span></div>
+  <div id="cc-record-time" class="hidden">00:00</div>
+  <div id="cc-modes" role="tablist">
+    <button data-cc-mode="600">10 min</button>
+    <button data-cc-mode="60">60 s</button>
+    <button data-cc-mode="15">15 s</button>
+    <button data-cc-mode="photo" class="active">PHOTO</button>
+    <button data-cc-mode="text">TEXTE</button>
+  </div>
+  <div id="cc-controls">
+    <button id="cc-gallery" aria-label="Galerie"><span>▰</span><em>↥</em></button>
+    <button id="cc-quality" aria-label="Qualité"><b id="cc-quality-label">HD</b><small>QUALITÉ</small></button>
+    <button id="cc-shutter" aria-label="Prendre une photo ou enregistrer"><span></span></button>
+    <div id="cc-effects">
+      <button data-cc-effect="none" class="active" title="Aucun effet">◐</button>
+      <button data-cc-effect="vivid" title="Vif">☀</button>
+      <button data-cc-effect="warm" title="Chaud">♥</button>
+      <button data-cc-effect="mono" title="Noir et blanc">◑</button>
+    </div>
+  </div>
+  <nav id="cc-tabs">
+    <span class="cc-thumb"><img src="logo.png" alt=""></span>
+    <button data-cc-tab="live">LIVE</button>
+    <button data-cc-tab="camera" class="active">CAMÉRA</button>
+    <button data-cc-tab="create">CRÉER</button>
+  </nav>
+  <div id="cc-denied" class="hidden">
+    <p>📷 UNIVERS bezwen pèmisyon kamera + mikwo pou ekran sa a.</p>
+    <p class="sub">Paramèt telefòn nan → Aplikasyon → UNIVERS → Pèmisyon → Kamera/Mikwo : Otirize. Oswa chwazi yon foto/videyo nan galri a.</p>
+    <button id="cc-retry" class="btn primary">Reeseye kamera a</button>
+    <button id="cc-denied-gallery" class="btn">Chwazi nan galri</button>
+  </div>
+</div>
+
 <!-- KREYE PÒS -->
 <div id="create-sheet" class="sheet hidden">
   <div class="sheet-card">
@@ -151,7 +216,7 @@
     <button id="settings-logout" class="btn danger">Dekonekte</button>
     <button id="settings-delete-account" class="btn ghost">Efase kont mwen</button>
     <button id="settings-close" class="btn ghost">Fèmen</button>
-    <p class="version">UNIVERS v1.0.2</p>
+    <p class="version">UNIVERS v1.0.3</p>
   </div>
 </div>
 
