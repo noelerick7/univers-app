@@ -1,6 +1,6 @@
 {
   "name": "univers",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "UNIVERS — feed vètikal videyo/foto/tèks, follow, live. Android Capacitor.",
   "private": true,
   "scripts": { "sync": "cap sync android", "open": "cap open android" },
