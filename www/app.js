@@ -1,7 +1,7 @@
-// UNIVERS v1.0.3 — feed vètikal (pase dwèt monte/desann), pòs videyo/foto/tèks,
+// UNIVERS v1.0.4 — feed vètikal (pase dwèt monte/desann), pòs videyo/foto/tèks,
 // like, kòmantè, follow, pwofil, live kamera/galri ak relè imaj+son.
 'use strict';
-const APP_VERSION = '1.0.3';
+const APP_VERSION = '1.0.4';
 const DEFAULT_SERVER_URL = 'https://univers-server.onrender.com';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -35,7 +35,7 @@ async function api(path, opts = {}) {
   let data = {}; try { data = await r.json(); } catch {}
   // Dekonekte sèlman si sèvè a konfime token an pa valab ankò (logout/efase kont).
   if (r.status === 401 && token && data.errorCode === 'session_invalid') { logout(false); toast('Sesyon an fini. Konekte ankò.'); }
-  if (!r.ok) throw new Error(data.error || ('Erè ' + r.status));
+  if (!r.ok) { const e = new Error(data.error || ('Erè ' + r.status)); e.errorCode = data.errorCode; e.status = r.status; throw e; }
   return data;
 }
 function avatarHtml(user, cls = '') {
@@ -71,7 +71,7 @@ async function requestCode(resend) {
     const d = await api(authMode === 'register' ? '/register' : '/login', { method: 'POST', body: { phone, email, name, resendCode: !!resend } });
     toast(d.message || 'Kòd la voye sou email ou. Tcheke Spam tou.');
     showCodeStep();
-  } catch (e) { toast(e.message); }
+  } catch (e) { toast(e.message); if (e.errorCode === 'phone_exists' || e.errorCode === 'email_exists' || e.errorCode === 'account_exists') setAuthMode('login'); }
 }
 $('auth-submit').onclick = () => requestCode(false);
 $('auth-resend').onclick = () => requestCode(true);
