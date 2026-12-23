@@ -131,3 +131,8 @@ label{display:block;text-align:left;margin:8px 0;font-size:14px;color:#c9c9e0}
 .page{padding-top:calc(24px + env(safe-area-inset-top));background:#000}
 .center-card{text-align:center;margin-top:18dvh}.big-ic{font-size:46px}.sub{color:#a5a5c8}
 @media(max-width:380px){#feed-tabs{gap:9px}#feed-tabs button{font-size:13.5px}.live-top,.search-btn{flex-basis:36px;width:36px}}
+
+/* Live minimize (bouton retou telefòn) : ti fenèt k ap flote, live la kontinye */
+#live-screen.minimized{inset:auto;right:12px;bottom:calc(76px + env(safe-area-inset-bottom));width:132px;height:196px;border-radius:16px;overflow:hidden;z-index:55;box-shadow:0 10px 30px #000c;border:2px solid #dc2626}
+#live-screen.minimized #live-hud{top:8px;left:8px;right:8px;font-size:11px}
+#live-screen.minimized #live-viewers,#live-screen.minimized #live-host-name,#live-screen.minimized #live-comments,#live-screen.minimized #live-controls{display:none}

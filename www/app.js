@@ -1,7 +1,7 @@
-// UNIVERS v1.0.0 — feed vètikal (pase dwèt monte/desann), pòs videyo/foto/tèks,
+// UNIVERS v1.0.1 — feed vètikal (pase dwèt monte/desann), pòs videyo/foto/tèks,
 // like, kòmantè, follow, pwofil, live kamera/galri ak relè imaj+son.
 'use strict';
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '1.0.1';
 const DEFAULT_SERVER_URL = 'https://univers-server.onrender.com';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -83,6 +83,8 @@ $('auth-verify').onclick = async () => {
 function logout(notify = true) {
   token = null; me = null; store.del('token'); store.del('me');
   if (ws) { try { ws.close(); } catch {} ws = null; }
+  navHistory = []; openSheets.slice().forEach(id => setSheet(id, false));
+  $('live-screen').classList.add('hidden'); $('live-screen').classList.remove('minimized');
   $('screen-app').classList.add('hidden'); $('screen-auth').classList.remove('hidden');
   setAuthMode('login'); showAuthForm();
   if (notify) toast('Ou dekonekte.');
@@ -90,7 +92,22 @@ function logout(notify = true) {
 
 // ---------------- NAVIGASYON (yon sèl ekran alafwa) ----------------
 let currentPage = 'feed';
-function showPage(page) {
+let navHistory = []; // istwa onglè/paj pou bouton retou telefòn nan
+let currentProfilePhone = null;
+const openSheets = []; // pile sheet ki louvri (dènye a anlè)
+function setSheet(id, open) {
+  $(id).classList.toggle('hidden', !open);
+  const i = openSheets.indexOf(id); if (i >= 0) openSheets.splice(i, 1);
+  if (open) openSheets.push(id);
+}
+function pushNavHistory(entry) {
+  const last = navHistory[navHistory.length - 1];
+  if (last && last.page === entry.page && last.phone === entry.phone) return;
+  navHistory.push(entry);
+  if (navHistory.length > 20) navHistory.shift();
+}
+function showPage(page, fromBack) {
+  if (!fromBack && page !== currentPage) pushNavHistory({ page: currentPage, phone: currentProfilePhone });
   currentPage = page;
   for (const id of ['feed', 'discover', 'live-page', 'messages', 'profile']) $(id).classList.add('hidden');
   $('topbar').classList.toggle('hidden', page !== 'feed');
@@ -100,7 +117,7 @@ function showPage(page) {
   else { pauseAllVideos(); $(page === 'live' ? 'live-page' : page).classList.remove('hidden'); }
   if (page === 'discover') loadDiscover();
   if (page === 'live') loadLives();
-  if (page === 'profile') loadProfile(me && me.phone);
+  if (page === 'profile') { currentProfilePhone = me && me.phone; loadProfile(currentProfilePhone); }
   if (page === 'messages') { const b=$('messages-badge'); b.classList.add('hidden'); }
 }
 document.querySelectorAll('#bottomnav button').forEach(b => b.onclick = () => {
@@ -248,7 +265,7 @@ $('feed').addEventListener('click', async e => {
 let commentPostId = null;
 async function openComments(postId) {
   commentPostId = postId;
-  $('comments-sheet').classList.remove('hidden');
+  setSheet('comments-sheet', true);
   $('comments-list').innerHTML = '<p>Ap chaje...</p>';
   try {
     const d = await api('/posts/' + postId + '/comments');
@@ -258,7 +275,7 @@ async function openComments(postId) {
 function commentHtml(c) {
   return `<div class="comment">${avatarHtml(c.author, 'small')}<div><div class="name">${esc(c.author ? c.author.name : 'UNIVERS')}</div><div class="txt">${esc(c.text)}</div></div></div>`;
 }
-$('comments-close').onclick = () => $('comments-sheet').classList.add('hidden');
+$('comments-close').onclick = () => setSheet('comments-sheet', false);
 async function sendComment() {
   const text = $('comment-input').value.trim(); if (!text || !commentPostId) return;
   try {
@@ -280,9 +297,9 @@ let createType = 'text', createMedia = null;
 function openCreate() {
   createType = 'text'; createMedia = null;
   $('create-preview').innerHTML = ''; $('create-caption').value = '';
-  $('create-sheet').classList.remove('hidden');
+  setSheet('create-sheet', true);
 }
-$('create-cancel').onclick = () => $('create-sheet').classList.add('hidden');
+$('create-cancel').onclick = () => setSheet('create-sheet', false);
 $('create-text').onclick = () => { createType = 'text'; createMedia = null; $('create-preview').innerHTML = ''; $('create-caption').focus(); };
 $('create-photo').onclick = () => { createType = 'photo'; const f = $('create-file'); f.accept = 'image/*'; f.click(); };
 $('create-video').onclick = () => { createType = 'video'; const f = $('create-file'); f.accept = 'video/*'; f.click(); };
@@ -306,7 +323,7 @@ $('create-publish').onclick = async () => {
   $('create-publish').disabled = true; $('create-publish').textContent = 'Ap poste...';
   try {
     await api('/posts', { method: 'POST', body: { type: createType, text, media: createMedia } });
-    $('create-sheet').classList.add('hidden');
+    setSheet('create-sheet', false);
     toast('Pòs ou a pibliye ✅');
     showPage('feed'); loadFeed(true);
   } catch (e) { toast(e.message); }
@@ -340,10 +357,11 @@ $('discover-list').addEventListener('click', async e => {
   const row = e.target.closest('[data-user]');
   if (row) loadProfile(row.dataset.user, true);
 });
-async function loadProfile(phone, switchPage) {
+async function loadProfile(phone, switchPage, fromBack) {
   if (!phone) return;
   if (switchPage) {
-    currentPage = 'profile'; pauseAllVideos();
+    if (!fromBack && (currentPage !== 'profile' || currentProfilePhone !== phone)) pushNavHistory({ page: currentPage, phone: currentProfilePhone });
+    currentPage = 'profile'; currentProfilePhone = phone; pauseAllVideos();
     for (const id of ['feed', 'discover', 'live-page', 'messages']) $(id).classList.add('hidden'); $('topbar').classList.add('hidden');
     $('feed-empty').classList.add('hidden'); $('profile').classList.remove('hidden');
     document.querySelectorAll('#bottomnav button').forEach(b => b.classList.toggle('active', b.dataset.nav === 'profile'));
@@ -516,7 +534,7 @@ function joinLive(liveId, hostName) {
 }
 function openLiveScreen(hostName, isHost) {
   pauseAllVideos();
-  $('live-screen').classList.remove('hidden');
+  $('live-screen').classList.remove('hidden'); $('live-screen').classList.remove('minimized');
   $('live-video').classList.toggle('hidden', !isHost);
   $('live-frame-img').classList.toggle('hidden', isHost);
   if (!isHost) $('live-frame-img').removeAttribute('src');
@@ -534,9 +552,19 @@ async function leaveLive() {
   const video = $('live-video'); video.pause(); video.srcObject = null; video.removeAttribute('src');
   if (st.role === 'host') { try { await api('/live/' + st.id + '/end', { method: 'POST', body: {} }); } catch {} }
   else if (ws && ws.readyState === 1) ws.send(JSON.stringify({ kind: 'live-leave', liveId: st.id }));
-  $('live-screen').classList.add('hidden');
+  $('live-screen').classList.add('hidden'); $('live-screen').classList.remove('minimized');
   loadLives();
 }
+function minimizeLive() {
+  // Retou telefòn nan minimize live la, li pa janm fini l : imaj/son kontinye,
+  // fenèt la rete vizib an ti fòma (videyo kache nèt ka kanpe imaj la sou Android).
+  $('live-screen').classList.add('minimized');
+  toast('🔴 Live la kontinye. Tape ti fenèt la pou w retounen ladan l.');
+}
+function restoreLive() { $('live-screen').classList.remove('minimized'); }
+$('live-screen').addEventListener('click', e => {
+  if ($('live-screen').classList.contains('minimized')) { e.stopPropagation(); restoreLive(); }
+});
 $('live-leave').onclick = leaveLive;
 function addLiveComment(c) {
   const box = $('live-comments');
@@ -616,11 +644,11 @@ function connectWs() {
 function openSettings() {
   $('settings-me').textContent = me ? `👤 ${me.name}` : '';
   $('settings-server').value = serverUrl;
-  $('settings-sheet').classList.remove('hidden');
+  setSheet('settings-sheet', true);
 }
 $('btn-settings').onclick = openSettings;
-$('settings-close').onclick = () => $('settings-sheet').classList.add('hidden');
-$('settings-logout').onclick = () => { $('settings-sheet').classList.add('hidden'); logout(); };
+$('settings-close').onclick = () => setSheet('settings-sheet', false);
+$('settings-logout').onclick = () => { setSheet('settings-sheet', false); logout(); };
 $('settings-save-server').onclick = () => {
   serverUrl = $('settings-server').value.trim().replace(/\/$/, '') || DEFAULT_SERVER_URL;
   store.set('server', serverUrl); toast('Sèvè a sove. Fèmen epi relouvri app la.');
@@ -636,11 +664,71 @@ $('settings-update').onclick = async () => {
   } catch { toast('Pa ka verifye aktyalizasyon an kounye a.'); }
 };
 
+
+// ---------------- BOUTON RETOU TELEFÒN (tankou NEVIATALK) ----------------
+// Lòd : live plen ekran -> minimize (pa janm fini live la) ; sheet ki anlè a
+// fèmen ; bwat modifye pwofil fèmen ; ekran kòd -> fòmilè ; istwa paj/onglè
+// -> paj anvan an, finalman Accueil ; Accueil rasin -> soti nan app la.
+// Si live la minimize epi w nan rasin, retou a relouvri live la olye l soti,
+// pou live la pa fini pa aksidan : se bouton FINI/Kite a sèlman ki fini l.
+// [back-decision-start]
+function backDecision(ctx) {
+  if (ctx.liveOpen && !ctx.liveMinimized) return 'minimize-live';
+  if (ctx.sheets && ctx.sheets.length) return 'close:' + ctx.sheets[ctx.sheets.length - 1];
+  if (ctx.editBoxOpen) return 'close-edit';
+  if (ctx.authVisible) return ctx.codeStep ? 'auth-form' : 'exit';
+  if (ctx.historyLength > 0) return 'history';
+  if (ctx.page !== 'feed') return 'tab:feed';
+  if (ctx.liveOpen && ctx.liveMinimized) return 'restore-live';
+  return 'exit';
+}
+// [back-decision-end]
+function handleHardwareBack() {
+  const editBox = $('edit-box');
+  const action = backDecision({
+    liveOpen: !!liveState && !$('live-screen').classList.contains('hidden'),
+    liveMinimized: $('live-screen').classList.contains('minimized'),
+    sheets: openSheets.slice(),
+    editBoxOpen: !!(editBox && !editBox.classList.contains('hidden')),
+    authVisible: !$('screen-auth').classList.contains('hidden'),
+    codeStep: !$('auth-code').classList.contains('hidden'),
+    historyLength: navHistory.length,
+    page: currentPage
+  });
+  if (action === 'minimize-live') minimizeLive();
+  else if (action === 'restore-live') restoreLive();
+  else if (action.startsWith('close:')) setSheet(action.slice(6), false);
+  else if (action === 'close-edit') editBox.classList.add('hidden');
+  else if (action === 'auth-form') showAuthForm();
+  else if (action === 'history') {
+    const prev = navHistory.pop();
+    if (prev.page === 'profile' && prev.phone) loadProfile(prev.phone, true, true);
+    else showPage(prev.page, true);
+  }
+  else if (action === 'tab:feed') showPage('feed', true);
+  return action;
+}
+(function initBackButton() {
+  const cap = window.Capacitor;
+  const appPlugin = cap && cap.Plugins && cap.Plugins.App;
+  if (appPlugin && appPlugin.addListener) {
+    appPlugin.addListener('backButton', () => {
+      if (handleHardwareBack() === 'exit') appPlugin.exitApp();
+    });
+  } else if (window.history && window.history.pushState) {
+    // Navigatè (tès web) : menm konpòtman ak bouton retour navigatè a.
+    window.history.pushState({ universBack: true }, '');
+    window.addEventListener('popstate', () => {
+      if (handleHardwareBack() !== 'exit') window.history.pushState({ universBack: true }, '');
+    });
+  }
+})();
+
 // ---------------- DEMARAJ ----------------
 function enterApp() {
   $('screen-auth').classList.add('hidden');
   $('screen-app').classList.remove('hidden');
-  keepAwake(); connectWs(); showPage('feed'); loadFeed(true); loadLives();
+  navHistory = []; keepAwake(); connectWs(); showPage('feed', true); loadFeed(true); loadLives();
   api('/me').then(d => { me = d.me; store.set('me', me); }).catch(() => {});
 }
 (function boot() {
