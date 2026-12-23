@@ -1,0 +1,8 @@
+{
+  "appId": "com.ricks.univers",
+  "appName": "UNIVERS",
+  "webDir": "www",
+  "backgroundColor": "#0a0a12",
+  "android": { "allowMixedContent": false },
+  "server": { "androidScheme": "https" }
+}
