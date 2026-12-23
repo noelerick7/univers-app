@@ -64,8 +64,8 @@ jobs:
           import os, pathlib, re
           p = pathlib.Path('android/app/build.gradle')
           s = p.read_text()
-          s = re.sub(r'versionCode \d+', 'versionCode 10001', s)
-          s = re.sub(r'versionName "[^"]*"', 'versionName "1.0.1"', s)
+          s = re.sub(r'versionCode \d+', 'versionCode 10002', s)
+          s = re.sub(r'versionName "[^"]*"', 'versionName "1.0.2"', s)
           if os.environ.get('HAS_SECRETS') == 'true':
               signing = '''
               signingConfigs {
@@ -97,7 +97,7 @@ jobs:
           else
             ./gradlew assembleDebug
           fi
-      - name: Publish GitHub Release v1.0.1
+      - name: Publish GitHub Release v1.0.2
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           HAS_SECRETS: ${{ steps.signing.outputs.has_secrets }}
@@ -108,8 +108,8 @@ jobs:
             cp android/app/build/outputs/apk/debug/app-debug.apk Univers.apk
           fi
           ls -lh Univers.apk
-          if gh release view v1.0.1 >/dev/null 2>&1; then
-            gh release upload v1.0.1 Univers.apk --clobber
+          if gh release view v1.0.2 >/dev/null 2>&1; then
+            gh release upload v1.0.2 Univers.apk --clobber
           else
-            gh release create v1.0.1 Univers.apk --title "UNIVERS 1.0.1" --notes "UNIVERS 1.0.1"
+            gh release create v1.0.2 Univers.apk --title "UNIVERS 1.0.2" --notes "UNIVERS 1.0.2"
           fi
