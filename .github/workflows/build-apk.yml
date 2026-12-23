@@ -1,0 +1,94 @@
+name: Build UNIVERS APK
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install dependencies
+        run: npm install
+      - name: Add Android platform
+        run: npx cap add android
+      - name: Generate app icons from logo
+        run: npx --yes @capacitor/assets generate --android || true
+      - name: Add Android permissions
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          p = pathlib.Path('android/app/src/main/AndroidManifest.xml')
+          s = p.read_text()
+          perms = ['android.permission.INTERNET','android.permission.RECORD_AUDIO','android.permission.CAMERA','android.permission.VIBRATE','android.permission.MODIFY_AUDIO_SETTINGS','android.permission.WAKE_LOCK','android.permission.POST_NOTIFICATIONS']
+          add = ''.join(f'    <uses-permission android:name="{x}" />\n' for x in perms if x not in s)
+          s = s.replace('</manifest>', add + '</manifest>')
+          p.write_text(s)
+          print('permissions ok')
+          PY
+      - name: Sync web app into Android project
+        run: npx cap sync android
+      # Siyati toujou ak menm kle a (sekrè UNIVERS_*) pou aktyalizasyon
+      # yo enstale sou ansyen vèsyon an san efase kont ni done.
+      - name: Check signing secrets
+        env:
+          UNIVERS_KEYSTORE_B64: ${{ secrets.UNIVERS_KEYSTORE_B64 }}
+          UNIVERS_KEYSTORE_PASSWORD: ${{ secrets.UNIVERS_KEYSTORE_PASSWORD }}
+          UNIVERS_KEY_ALIAS: ${{ secrets.UNIVERS_KEY_ALIAS }}
+          UNIVERS_KEY_PASSWORD: ${{ secrets.UNIVERS_KEY_PASSWORD }}
+        run: |
+          missing=""
+          [ -z "$UNIVERS_KEYSTORE_B64" ] && missing="$missing UNIVERS_KEYSTORE_B64"
+          [ -z "$UNIVERS_KEYSTORE_PASSWORD" ] && missing="$missing UNIVERS_KEYSTORE_PASSWORD"
+          [ -z "$UNIVERS_KEY_ALIAS" ] && missing="$missing UNIVERS_KEY_ALIAS"
+          [ -z "$UNIVERS_KEY_PASSWORD" ] && missing="$missing UNIVERS_KEY_PASSWORD"
+          if [ -n "$missing" ]; then
+            echo "::error::Sekrè siyati ki manke :$missing — ajoute yo nan Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          echo "$UNIVERS_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/univers-release.keystore"
+      - name: Configure release signing and version
+        env:
+          UNIVERS_KEYSTORE_PATH: ${{ runner.temp }}/univers-release.keystore
+        run: |
+          python3 - <<'PY'
+          import pathlib, re
+          p = pathlib.Path('android/app/build.gradle')
+          s = p.read_text()
+          s = re.sub(r'versionCode\s+\d+', 'versionCode 10000', s)
+          s = re.sub(r'versionName\s+"[^"]*"', 'versionName "1.0.0"', s)
+          signing = '''
+              signingConfigs {
+                  release {
+                      storeFile file(System.getenv("UNIVERS_KEYSTORE_PATH"))
+                      storePassword System.getenv("UNIVERS_KEYSTORE_PASSWORD")
+                      keyAlias System.getenv("UNIVERS_KEY_ALIAS")
+                      keyPassword System.getenv("UNIVERS_KEY_PASSWORD")
+                  }
+              }
+          '''
+          s = s.replace('buildTypes {', signing + '    buildTypes {', 1)
+          s = re.sub(r'(release\s*\{)', r'\1\n            signingConfig signingConfigs.release', s, count=1)
+          p.write_text(s)
+          print('signing ok')
+          PY
+      - name: Build release APK
+        env:
+          UNIVERS_KEYSTORE_PATH: ${{ runner.temp }}/univers-release.keystore
+          UNIVERS_KEYSTORE_PASSWORD: ${{ secrets.UNIVERS_KEYSTORE_PASSWORD }}
+          UNIVERS_KEY_ALIAS: ${{ secrets.UNIVERS_KEY_ALIAS }}
+          UNIVERS_KEY_PASSWORD: ${{ secrets.UNIVERS_KEY_PASSWORD }}
+        run: cd android && ./gradlew assembleRelease
+      - name: Publish release v1.0.0
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk Univers.apk
+          gh release create v1.0.0 Univers.apk --title "UNIVERS 1.0.0" --notes "UNIVERS 1.0.0 — feed vètikal, pòs videyo/foto/tèks, follow, live." || gh release upload v1.0.0 Univers.apk --clobber
