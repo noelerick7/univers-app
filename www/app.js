@@ -1,7 +1,7 @@
-// UNIVERS v1.0.1 — feed vètikal (pase dwèt monte/desann), pòs videyo/foto/tèks,
+// UNIVERS v1.0.2 — feed vètikal (pase dwèt monte/desann), pòs videyo/foto/tèks,
 // like, kòmantè, follow, pwofil, live kamera/galri ak relè imaj+son.
 'use strict';
-const APP_VERSION = '1.0.1';
+const APP_VERSION = '1.0.2';
 const DEFAULT_SERVER_URL = 'https://univers-server.onrender.com';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -21,13 +21,20 @@ function toast(msg, ms = 3200) {
   clearTimeout(t._h); t._h = setTimeout(() => t.classList.add('hidden'), ms);
 }
 async function api(path, opts = {}) {
-  const r = await fetch(serverUrl + path, {
-    method: opts.method || 'GET',
-    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
-    body: opts.body ? JSON.stringify(opts.body) : undefined
-  });
+  let r;
+  try {
+    r = await fetch(serverUrl + path, {
+      method: opts.method || 'GET',
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+      body: opts.body ? JSON.stringify(opts.body) : undefined
+    });
+  } catch {
+    // Pa gen entènèt / sèvè a ap reveye : sesyon an rete, pa janm dekonekte.
+    const e = new Error('Pa gen koneksyon kounye a. Sesyon ou rete konekte.'); e.offline = true; throw e;
+  }
   let data = {}; try { data = await r.json(); } catch {}
-  if (r.status === 401 && token) { logout(false); toast('Sesyon an ekspire. Konekte ankò.'); }
+  // Dekonekte sèlman si sèvè a konfime token an pa valab ankò (logout/efase kont).
+  if (r.status === 401 && token && data.errorCode === 'session_invalid') { logout(false); toast('Sesyon an fini. Konekte ankò.'); }
   if (!r.ok) throw new Error(data.error || ('Erè ' + r.status));
   return data;
 }
@@ -76,12 +83,13 @@ $('auth-verify').onclick = async () => {
   try {
     const d = await api((pending && pending.mode === 'register' ? '/register/verify' : '/login/verify'), { method: 'POST', body: { phone, code } });
     token = d.token; me = d.me;
-    store.set('token', token); store.set('me', me); store.del('pending_auth');
+    store.set('token', token); store.set('me', me); store.set('token_refreshed_at', Date.now()); store.del('pending_auth');
     enterApp();
   } catch (e) { toast(e.message); }
 };
-function logout(notify = true) {
-  token = null; me = null; store.del('token'); store.del('me');
+async function logout(notify = true, serverToo = true) {
+  if (serverToo && token) { try { await api('/logout', { method: 'POST', body: {} }); } catch {} }
+  token = null; me = null; store.del('token'); store.del('me'); store.del('token_refreshed_at');
   if (ws) { try { ws.close(); } catch {} ws = null; }
   navHistory = []; openSheets.slice().forEach(id => setSheet(id, false));
   $('live-screen').classList.add('hidden'); $('live-screen').classList.remove('minimized');
@@ -451,16 +459,56 @@ async function loadLives() {
     else banner.classList.add('hidden');
   } catch (e) { toast(e.message); }
 }
-$('live-start-camera').onclick = () => startLive('camera');
+// ---- Pèmisyon live : kamera + mikwo, mande klèman anvan live la ----
+let pendingLiveAfterPermission = false;
+async function livePermissionsGranted() {
+  try {
+    if (!navigator.permissions || !navigator.permissions.query) return false;
+    const [cam, mic] = await Promise.all([
+      navigator.permissions.query({ name: 'camera' }),
+      navigator.permissions.query({ name: 'microphone' })
+    ]);
+    return cam.state === 'granted' && mic.state === 'granted';
+  } catch { return false; }
+}
+function showLivePermissionSheet(denied) {
+  $('live-permission-denied').classList.toggle('hidden', !denied);
+  $('live-permission-allow').textContent = denied ? '🔄 Reeseye bay pèmisyon' : '✅ Bay pèmisyon kamera + mikwo';
+  setSheet('live-permission-sheet', true);
+}
+async function requestLiveStream() {
+  // Apèl sa a deklanche bwat pèmisyon Android la (kamera + mikwo).
+  return navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 360 } }, audio: true });
+}
+$('live-permission-cancel').onclick = () => { pendingLiveAfterPermission = false; setSheet('live-permission-sheet', false); };
+$('live-permission-allow').onclick = async () => {
+  $('live-permission-allow').disabled = true;
+  try {
+    const stream = await requestLiveStream();
+    setSheet('live-permission-sheet', false);
+    if (pendingLiveAfterPermission) { pendingLiveAfterPermission = false; startLive('camera', null, stream); }
+    else { stream.getTracks().forEach(t => t.stop()); toast('✅ Pèmisyon kamera + mikwo bay. Ou ka fè live kounye a.'); }
+  } catch (e) {
+    if (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError')) showLivePermissionSheet(true);
+    else if (e && (e.name === 'NotFoundError' || e.name === 'OverconstrainedError')) { setSheet('live-permission-sheet', false); toast('Pa jwenn kamera/mikwo sou telefòn sa a.'); }
+    else toast('Pa ka louvri kamera a. ' + ((e && e.message) || ''));
+  }
+  $('live-permission-allow').disabled = false;
+};
+$('live-start-camera').onclick = async () => {
+  if (await livePermissionsGranted()) return startLive('camera');
+  pendingLiveAfterPermission = true;
+  showLivePermissionSheet(false);
+};
 $('live-start-gallery').onclick = () => $('live-gallery-file').click();
 $('live-gallery-file').onchange = () => { const f = $('live-gallery-file').files[0]; $('live-gallery-file').value = ''; if (f) startLive('gallery', f); };
 
-async function startLive(source, file) {
+async function startLive(source, file, grantedStream) {
   try {
-    let stream;
+    let stream = grantedStream || null;
     const video = $('live-video');
     if (source === 'camera') {
-      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 360 } }, audio: true });
+      if (!stream) stream = await requestLiveStream();
       video.srcObject = stream; video.muted = true;
     } else {
       video.src = URL.createObjectURL(file); video.loop = true; video.muted = false;
@@ -473,7 +521,10 @@ async function startLive(source, file) {
     openLiveScreen(me ? me.name : 'Ou', true);
     startRelay(stream, video);
     toast('🔴 Live ou a kòmanse !');
-  } catch (e) { toast(e.message || 'Pa ka kòmanse live la. Bay pèmisyon kamera/mikwo.'); }
+  } catch (e) {
+    if (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError')) { pendingLiveAfterPermission = source === 'camera'; showLivePermissionSheet(true); }
+    else toast(e.message || 'Pa ka kòmanse live la.');
+  }
 }
 // Relè imaj (JPEG) + son (PCM 16kHz) bay sèvè a — menm modèl ak NEVIATALK 2.15
 function startRelay(stream, videoEl) {
@@ -649,6 +700,16 @@ function openSettings() {
 $('btn-settings').onclick = openSettings;
 $('settings-close').onclick = () => setSheet('settings-sheet', false);
 $('settings-logout').onclick = () => { setSheet('settings-sheet', false); logout(); };
+$('settings-live-permission').onclick = async () => {
+  setSheet('settings-sheet', false);
+  if (await livePermissionsGranted()) return toast('✅ Pèmisyon kamera + mikwo deja bay pou live la.');
+  pendingLiveAfterPermission = false; showLivePermissionSheet(false);
+};
+$('settings-delete-account').onclick = async () => {
+  if (!confirm('Efase kont UNIVERS ou a nèt ? Pòs ou yo ap efase tou.')) return;
+  try { await api('/account', { method: 'DELETE' }); setSheet('settings-sheet', false); logout(false, false); toast('Kont ou a efase.'); }
+  catch (e) { toast(e.message); }
+};
 $('settings-save-server').onclick = () => {
   serverUrl = $('settings-server').value.trim().replace(/\/$/, '') || DEFAULT_SERVER_URL;
   store.set('server', serverUrl); toast('Sèvè a sove. Fèmen epi relouvri app la.');
@@ -725,18 +786,35 @@ function handleHardwareBack() {
 })();
 
 // ---------------- DEMARAJ ----------------
+async function refreshSessionToken() {
+  // Renouvle token an an silans chak 7 jou : sesyon an pa janm ekspire
+  // pandan w konekte, sèlman logout / efase kont ki fini l.
+  const last = store.get('token_refreshed_at', 0);
+  if (!token || Date.now() - last < 7 * 24 * 3600 * 1000) return;
+  try {
+    const d = await api('/session/refresh', { method: 'POST', body: {} });
+    if (d.token) {
+      token = d.token; store.set('token', token); store.set('token_refreshed_at', Date.now());
+      if (ws) { try { ws.close(); } catch {} }
+      connectWs();
+    }
+  } catch { /* offline : kenbe ansyen token an, li toujou valab */ }
+}
 function enterApp() {
   $('screen-auth').classList.add('hidden');
   $('screen-app').classList.remove('hidden');
   navHistory = []; keepAwake(); connectWs(); showPage('feed', true); loadFeed(true); loadLives();
-  api('/me').then(d => { me = d.me; store.set('me', me); }).catch(() => {});
+  refreshSessionToken();
+  api('/me').then(d => { me = d.me; store.set('me', me); }).catch(() => { /* offline : rete konekte ak pwofil sove a */ });
 }
 (function boot() {
+  // Depi w deja konekte, ou antre dirèk nan feed la — pa janm rekonekte,
+  // menm san entènèt. Sèlman Dekonekte / efase kont ki fini sesyon an.
+  if (token) { store.del('pending_auth'); enterApp(); return; }
   const pending = store.get('pending_auth', null);
   if (pending) {
     setAuthMode(pending.mode || 'login');
     $('auth-phone').value = pending.phone || ''; $('auth-email').value = pending.email || ''; $('auth-name').value = pending.name || '';
     showCodeStep();
   } else setAuthMode('login');
-  if (token && me) enterApp();
 })();

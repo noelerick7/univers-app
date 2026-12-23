@@ -7,6 +7,7 @@
 <link rel="icon" type="image/png" href="logo.png">
 <link rel="apple-touch-icon" href="logo.png">
 <link rel="stylesheet" href="style.css">
+<script>try{if(localStorage.getItem('univers_token'))document.documentElement.classList.add('has-session')}catch(e){}</script>
 </head>
 <body>
 <!-- AUTH -->
@@ -29,7 +30,7 @@
       <button id="auth-resend" class="btn ghost">Voye kòd la ankò</button>
       <button id="auth-back" class="btn ghost">Retounen</button>
     </div>
-    <p class="version">UNIVERS v1.0.1</p>
+    <p class="version">UNIVERS v1.0.2</p>
   </div>
 </section>
 
@@ -146,9 +147,25 @@
     <button id="settings-update" class="btn">🔄 Verifye aktyalizasyon</button>
     <label>Adrès sèvè a<input id="settings-server" placeholder="https://..."></label>
     <button id="settings-save-server" class="btn">Sove sèvè a</button>
+    <button id="settings-live-permission" class="btn">📷🎤 Pèmisyon live (kamera + mikwo)</button>
     <button id="settings-logout" class="btn danger">Dekonekte</button>
+    <button id="settings-delete-account" class="btn ghost">Efase kont mwen</button>
     <button id="settings-close" class="btn ghost">Fèmen</button>
-    <p class="version">UNIVERS v1.0.1</p>
+    <p class="version">UNIVERS v1.0.2</p>
+  </div>
+</div>
+
+<!-- PÈMISYON LIVE -->
+<div id="live-permission-sheet" class="sheet hidden">
+  <div class="sheet-card">
+    <h3>📷🎤 Pèmisyon pou live la</h3>
+    <p>Pou w fè live ak kamera a, UNIVERS bezwen pèmisyon <b>kamera</b> ak <b>mikwo</b> telefòn ou a. Android ap mande w yo kounye a — peze <b>« Otirize / Allow »</b>.</p>
+    <div id="live-permission-denied" class="hidden">
+      <p>⚠️ Pèmisyon yo refize. Pou bay yo :<br>
+      <b>Paramèt telefòn nan → Aplikasyon → UNIVERS → Pèmisyon → Kamera : Otirize, Mikwo : Otirize</b>, apre retounen epi peze Reeseye.</p>
+    </div>
+    <button id="live-permission-allow" class="btn primary big">✅ Bay pèmisyon kamera + mikwo</button>
+    <button id="live-permission-cancel" class="btn ghost">Anile</button>
   </div>
 </div>
 

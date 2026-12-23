@@ -1,6 +1,9 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:#0a0a12;color:#fff;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;overscroll-behavior:none}
 .hidden{display:none!important}
+/* Sesyon sove : antre dirèk nan feed la san flash ekran koneksyon */
+html.has-session #screen-auth{display:none!important}
+html.has-session #screen-app.hidden{display:block!important}
 .screen{position:fixed;inset:0}
 button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
 input,textarea{width:100%;padding:12px;border-radius:12px;border:1px solid #33334d;background:#16162a;color:#fff;font:inherit;margin:6px 0}
